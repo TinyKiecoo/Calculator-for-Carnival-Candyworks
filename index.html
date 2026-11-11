@@ -485,19 +485,12 @@
 
     .status-box {
       width: 100%;
-      min-height: 74px;
-      padding: 12px;
-      border: 1px solid rgba(216, 179, 106, .2);
-      background: rgba(8, 9, 16, .64);
-      color: #d9c8ad;
-      font: 600 14px/1.45 var(--font-body);
-      text-align: left;
-      box-shadow: inset 0 0 12px rgba(0, 0, 0, .55);
     }
 
     .status-box.bad {
       color: #ffc1b8;
       border-color: rgba(238, 91, 73, .32);
+      background: rgba(8, 9, 16, .64);
     }
 
     .status-box.hidden {
@@ -528,6 +521,27 @@
       border: 1px solid rgba(221, 185, 116, .14);
       background: rgba(116, 99, 82, .38);
       box-shadow: inset 0 0 14px rgba(0, 0, 0, .28);
+    }
+
+    .path-recipe.path-message {
+      gap: 6px;
+      min-height: 32px;
+      padding: 7px;
+      place-items: center;
+      overflow: visible;
+      max-width: 100%;
+      color: #fff1c7;
+      font-size: 12px;
+      text-align: center;
+      text-shadow: 0 2px 3px #000;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      grid-template-columns: minmax(0, 1fr);
+      font: 600 14px/1.45 var(--font-display);
+    }
+
+    .path-recipe.path-message.bad {
+      color: #ffc1b8;
     }
 
     .path-side {
@@ -1670,8 +1684,19 @@ html[lang="zh-CN"] .tour-next {
 
       .bottom-row {
         min-height: 58px;
-        grid-template-columns: 1fr;
-        justify-items: center;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 30px;
+        padding-inline: 15px;
+        justify-items: stretch;
+      }
+
+      .bottom-row > .metal-button,
+      .bottom-row > .reroll-button {
+        width: 100%;
+        height: 36px;
+        padding-inline: 4px;
+        font-size: 12px;
+        letter-spacing: .02em;
       }
 
       .bottom-row::before,
@@ -1715,10 +1740,6 @@ html[lang="zh-CN"] .tour-next {
         justify-content: space-between;
         gap: 10px 12px;
         transform: none;
-      }
-
-      #clearSlots {
-        transform: translateX(18px);
       }
 
       #slotCapacityControl {
@@ -1928,7 +1949,7 @@ html[lang="zh-CN"] .tour-next {
             <img class="offer-art frame" src="candywork-assets/reward_candy_reroll_psd.webp">
             <div class="offer-content">
               <div class="offer-title" id="resultTitle" data-i18n="tradePath">Trade Path</div>
-              <div id="status" class="status-box">Enter target candy, current candy, and recipes, then search.</div>
+              <div id="status" class="path-recipe path-message status-box">Enter target candy, current candy, and recipes, then search.</div>
               <div class="steps" id="steps"></div>
             </div>
           </article>
@@ -2015,6 +2036,7 @@ html[lang="zh-CN"] .tour-next {
     const DEMAND_SLOTS = 16;
     const RECIPE_SIDE_SLOTS = 4;
     const DIRECT_TRADE_COST = 3;
+    const INPUTS_STORAGE_KEY = "candyworks-inputs-v1";
     const BALANCED_TOTAL_TOLERANCE = DIRECT_TRADE_COST - 1;
     const STATE_KEY_BASE = MAX_SLOTS + 1;
     const SHOW_SLOT_CAPACITY_TOUR_STEP = false;
@@ -2054,6 +2076,7 @@ html[lang="zh-CN"] .tour-next {
         statusTooMany: "The target item requires more candy than your available slots.",
         statusInvalidRecipe: "Recipe {recipes} is missing input or output candy.",
         statusCannotTrade: "This item cannot be traded with the current candy and recipes.",
+        statusNoExchange: "NO EXCHANGES NEEDED",
         statusLoadedExample: "Loaded the example.",
         slotCapacity: "Available candy slots",
         slotCapacityAllUnlock: "All slots are unlocked in Dark Carnival",
@@ -2125,6 +2148,7 @@ html[lang="zh-CN"] .tour-next {
         statusTooMany: "目标物品需求超过当前可用糖果槽位。",
         statusInvalidRecipe: "配方 {recipes} 缺少输入或输出糖果。",
         statusCannotTrade: "当前糖果和配方无法交换该物品。",
+        statusNoExchange: "不需要进行任何交换",
         statusLoadedExample: "已载入示例。",
         slotCapacity: "可用糖果槽位",
         slotCapacityAllUnlock: "暗黑狂欢活动所有槽位都是解锁的",
@@ -2196,6 +2220,7 @@ html[lang="zh-CN"] .tour-next {
         statusTooMany: "Для целевого предмета требуется больше конфет, чем доступно ячеек.",
         statusInvalidRecipe: "В рецепте {recipes} не указаны входные или выходные конфеты.",
         statusCannotTrade: "С текущими конфетами и рецептами получить этот предмет невозможно.",
+        statusNoExchange: "Обмен не требуется.",
         statusLoadedExample: "Пример загружен.",
         slotCapacity: "Доступные ячейки для конфет",
         slotCapacityAllUnlock: "В «Тёмном карнавале» открыты все ячейки",
@@ -2300,6 +2325,7 @@ html[lang="zh-CN"] .tour-next {
       stage: document.querySelector(".stage"),
       offers: document.querySelector(".offers"),
       rerollRow: document.querySelector(".bottom-row"),
+      slotAction: document.querySelector(".slot-action"),
       demandRows: document.querySelector("#demandRows"),
       inventoryPills: document.querySelector("#inventoryPills"),
       targetPills: document.querySelector("#targetPills"),
@@ -2343,6 +2369,7 @@ html[lang="zh-CN"] .tour-next {
       out: Array(RECIPE_SIDE_SLOTS).fill(-1)
     }));
     let undoState = null;
+    let lastSavedInputs = "";
     const UNDO_BUTTONS = {
       clear: { element: els.clearSlots, labelKey: "clearSlots" },
       example: { element: els.rerollBtn, labelKey: "rerollItems" }
@@ -2350,6 +2377,39 @@ html[lang="zh-CN"] .tour-next {
 
     function cloneData(value) {
       return value == null ? value : JSON.parse(JSON.stringify(value));
+    }
+
+    function restoreSavedInputs() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(INPUTS_STORAGE_KEY));
+        const validSlots = (slots, length) => Array.isArray(slots)
+          && slots.length === length
+          && slots.every(kind => Number.isInteger(kind) && kind >= -1 && kind < CANDIES.length);
+        if (saved?.version !== 1
+          || !validSlots(saved.demandSlots, DEMAND_SLOTS)
+          || !validSlots(saved.slotKinds, MAX_SLOTS)
+          || !Array.isArray(saved.recipeSlots)
+          || saved.recipeSlots.length !== recipeSlots.length
+          || !saved.recipeSlots.every(recipe => validSlots(recipe?.in, RECIPE_SIDE_SLOTS)
+            && validSlots(recipe?.out, RECIPE_SIDE_SLOTS))) return;
+
+        demandSlots = saved.demandSlots.slice();
+        slotKinds = saved.slotKinds.slice();
+        recipeSlots = saved.recipeSlots.map(recipe => ({ in: recipe.in.slice(), out: recipe.out.slice() }));
+      } catch {
+        // Missing, damaged or unavailable storage leaves the normal empty inputs.
+      }
+    }
+
+    function saveInputs() {
+      try {
+        const saved = JSON.stringify({ version: 1, demandSlots, slotKinds, recipeSlots });
+        if (saved === lastSavedInputs) return;
+        window.localStorage.setItem(INPUTS_STORAGE_KEY, saved);
+        lastSavedInputs = saved;
+      } catch {
+        // Storage restrictions or a full quota must not interrupt the calculator.
+      }
     }
 
     function captureCalculatorState() {
@@ -2892,9 +2952,12 @@ html[lang="zh-CN"] .tour-next {
       return window.matchMedia("(max-width: 780px)").matches;
     }
 
-    function placeRerollButton() {
-      const parent = isMobileLayout() ? els.stage : els.offers;
+    function placeActionButtons() {
+      const mobile = isMobileLayout();
+      const parent = mobile ? els.stage : els.offers;
       if (els.rerollRow.parentElement !== parent) parent.append(els.rerollRow);
+      const clearParent = mobile ? els.rerollRow : els.slotAction;
+      if (els.clearSlots.parentElement !== clearParent) clearParent.prepend(els.clearSlots);
     }
 
     function openResults() {
@@ -2923,7 +2986,7 @@ html[lang="zh-CN"] .tour-next {
     }
 
     function handleLayoutChange() {
-      placeRerollButton();
+      placeActionButtons();
       if (!isMobileLayout()) closeResults();
       else if (!els.tradePathCard.classList.contains("mobile-open")) {
         els.tradePathCard.setAttribute("aria-hidden", "true");
@@ -3184,6 +3247,8 @@ html[lang="zh-CN"] .tour-next {
       syncSlotCapacityInput();
       syncCountInputs(els.inventoryPills, inventory);
       syncCountInputs(els.targetPills, demand);
+      // Save committed inputs as they change; mobile browsers may skip pagehide.
+      saveInputs();
     }
 
     function hasDemand(state, demand) {
@@ -3332,7 +3397,7 @@ html[lang="zh-CN"] .tour-next {
       if (!lastStatus) return;
       els.tradePathCard.classList.remove("result-mode");
       els.status.textContent = t(lastStatus.key, lastStatus.vars);
-      els.status.className = `status-box ${lastStatus.mode}`.trim();
+      els.status.className = `path-recipe path-message status-box ${lastStatus.mode}`.trim();
     }
 
     function setStatusKey(key, mode = "", vars = {}) {
@@ -3344,7 +3409,7 @@ html[lang="zh-CN"] .tour-next {
       lastStatus = null;
       els.tradePathCard.classList.add("result-mode");
       els.status.textContent = "";
-      els.status.className = "status-box hidden";
+      els.status.className = "path-recipe path-message status-box hidden";
     }
 
     function appendCandyIcons(parent, counts, options = {}) {
@@ -3442,6 +3507,13 @@ html[lang="zh-CN"] .tour-next {
       els.steps.append(row);
     }
 
+    function appendMessageRow(key) {
+      const row = document.createElement("article");
+      row.className = "path-recipe path-message";
+      row.textContent = t(key);
+      els.steps.append(row);
+    }
+
     function renderResult(result, demand) {
       lastSearchResult = { result, demand };
       els.steps.innerHTML = "";
@@ -3453,6 +3525,11 @@ html[lang="zh-CN"] .tour-next {
       }
 
       hideStatus();
+
+      if (result.path.length === 0) {
+        appendMessageRow("statusNoExchange");
+        return;
+      }
 
       result.path.forEach(entry => {
         appendRecipeRow(entry.recipe.consume, entry.recipe.produce);
@@ -3523,6 +3600,7 @@ html[lang="zh-CN"] .tour-next {
       setStatusKey("statusLoadedExample");
     }
 
+    restoreSavedInputs();
     renderRerolls();
     applyLanguage();
 
@@ -3571,6 +3649,10 @@ html[lang="zh-CN"] .tour-next {
     window.addEventListener("resize", () => {
       handleLayoutChange();
       if (tourIndex >= 0) renderTourStep(false);
+    });
+    window.addEventListener("pagehide", saveInputs);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") saveInputs();
     });
     els.resultClose.addEventListener("click", closeResults);
     els.resultBackdrop.addEventListener("click", closeResults);

@@ -1251,6 +1251,7 @@
     }
 
     .picker-option {
+      position: relative;
       min-height: 62px;
       border: 1px solid rgba(231, 190, 116, .25);
       background: rgba(10, 8, 14, .62);
@@ -1272,6 +1273,16 @@
       height: 48px;
       object-fit: contain;
       filter: drop-shadow(0 5px 5px rgba(0,0,0,.7));
+    }
+
+    .picker-option::after {
+      content: attr(aria-keyshortcuts);
+      position: absolute;
+      top: 3px;
+      right: 5px;
+      font: 700 16px/1 var(--font-body);
+      text-shadow: 0 1px 3px #000;
+      pointer-events: none;
     }
 
     .picker-clear {
@@ -1886,6 +1897,19 @@ html[lang="zh-CN"] .tour-next {
       .about-backdrop,
       .picker-backdrop {
         padding: 14px;
+      }
+
+      .picker-option {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px 0 0;
+      }
+
+      .picker-option img {
+        max-width: 100%;
+      }
+
+      .picker-option::after {
+        font-size: 14px;
       }
     }
 
@@ -2897,6 +2921,7 @@ html[lang="zh-CN"] .tour-next {
         button.className = "picker-option";
         button.title = candyName(kind);
         button.setAttribute("aria-label", candyName(kind));
+        button.setAttribute("aria-keyshortcuts", String(kind + 1));
         button.append(icon(kind));
         button.addEventListener("click", () => chooseCandy(kind));
         els.pickerOptions.append(button);
@@ -2946,6 +2971,16 @@ html[lang="zh-CN"] .tour-next {
       els.pickerBackdrop.classList.remove("open");
       els.pickerBackdrop.setAttribute("aria-hidden", "true");
       pickerTarget = null;
+    }
+
+    function handlePickerShortcut(event) {
+      if (!pickerTarget || event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (event.ctrlKey || event.altKey || event.metaKey || event.target instanceof HTMLInputElement) return;
+
+      const kind = Number(event.key) - 1;
+      if (!Number.isInteger(kind) || kind < 0 || kind >= CANDIES.length) return;
+      event.preventDefault();
+      chooseCandy(kind);
     }
 
     function isMobileLayout() {
@@ -3660,6 +3695,7 @@ html[lang="zh-CN"] .tour-next {
     els.pickerBackdrop.addEventListener("click", event => {
       if (event.target === els.pickerBackdrop) closePicker();
     });
+    document.addEventListener("keydown", handlePickerShortcut);
     document.addEventListener("click", event => {
       if (!els.languageMenu.classList.contains("open")) return;
       if (event.target === els.languageToggle || els.languageMenu.contains(event.target)) return;
